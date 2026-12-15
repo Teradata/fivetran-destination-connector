@@ -6,6 +6,7 @@ plugins {
     // Generate IntelliJ IDEA's .idea & .iml project files
     id 'idea'
     id 'java'
+    id 'jacoco'
 }
 
 repositories {
@@ -33,12 +34,12 @@ dependencies {
 
     runtimeOnly "io.grpc:grpc-netty-shaded:${grpcVersion}"
 
-    implementation 'com.fasterxml.jackson.core:jackson-databind:2.21.7'
-    implementation "com.fasterxml.jackson.core:jackson-core:2.21.7"
+    implementation 'com.fasterxml.jackson.core:jackson-databind:2.21.8'
+    implementation "com.fasterxml.jackson.core:jackson-core:2.21.8"
     implementation "commons-cli:commons-cli:1.5.0"
     implementation 'commons-logging:commons-logging:1.2'
     implementation 'com.github.luben:zstd-jni:1.5.7-14'
-    implementation 'com.fasterxml.jackson.dataformat:jackson-dataformat-csv:2.21.7'
+    implementation 'com.fasterxml.jackson.dataformat:jackson-dataformat-csv:2.21.8'
     implementation 'com.teradata.jdbc:terajdbc:20.00.00.46'
     implementation 'org.slf4j:slf4j-api:2.0.19'
     implementation 'ch.qos.logback:logback-core:1.6.5'
@@ -94,8 +95,27 @@ jar {
     }
 }
 
+jacoco {
+    toolVersion = '0.8.12'
+}
+
+// Coverage excludes generated protobuf/gRPC code (fivetran_sdk/**); the 80% gate applies to hand-written code.
+def coverageExcludes = ['fivetran_sdk/**']
+
+jacocoTestReport {
+    dependsOn test
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+    classDirectories.setFrom(files(sourceSets.main.output.classesDirs).asFileTree.matching {
+        exclude coverageExcludes
+    })
+}
+
 test {
     useJUnitPlatform()
+    finalizedBy jacocoTestReport
 
     // Generate reports
     reports {

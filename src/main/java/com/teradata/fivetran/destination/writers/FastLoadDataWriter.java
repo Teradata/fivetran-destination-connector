@@ -132,6 +132,12 @@ public class FastLoadDataWriter {
      */
     public void writeData(List<String> sourceFilesList) throws Exception {
 
+        // Nothing to load (e.g. the batch only has update/delete files): no temp table or sessions needed.
+        if (sourceFilesList.isEmpty()) {
+            Logger.logMessage(Logger.LogLevel.INFO, "No source files to load. Skipping FastLoad.");
+            return;
+        }
+
         // Log the number of source files and requested FastLoad sessions
         Logger.logMessage(Logger.LogLevel.INFO, "Number of source files to load: " + sourceFilesList.size());
         Logger.logMessage(Logger.LogLevel.INFO, "Number of requested FastLoad sessions: " + sourceFilesList.size());
@@ -209,7 +215,8 @@ public class FastLoadDataWriter {
                 + "/LSS_TYPE=L,TMODE=TERA,CONNECT_FUNCTION=1,TSNANO=6,TNANO=0"; // Control Session
         try {
             Class.forName(jdbcDriver);
-            lsnConnection = DriverManager.getConnection(lsnUrl, username, password);
+            lsnConnection = DriverManager.getConnection(lsnUrl,
+                    TeradataJDBCUtil.fastLoadConnectionProperties(username, password));
 
             Map<String, Integer> decimalScales = new HashMap<>();
 

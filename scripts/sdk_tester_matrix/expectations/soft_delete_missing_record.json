@@ -1,0 +1,23 @@
+{
+  "_comment": "SOFT_DELETE on records that do not exist must be a silent no-op: tables are created, remain empty, no error is returned.",
+  "tables_required": ["tester_transaction", "tester_campaign"],
+  "lob_columns_to_strip": [],
+  "assertions": [
+    {
+      "name": "tester_transaction exists",
+      "sql": "SELECT 1 AS x FROM (SELECT COUNT(*) AS c FROM dbc.tablesv WHERE databasename = DATABASE AND tablename = 'tester_transaction') t WHERE t.c <> 1"
+    },
+    {
+      "name": "tester_campaign exists",
+      "sql": "SELECT 1 AS x FROM (SELECT COUNT(*) AS c FROM dbc.tablesv WHERE databasename = DATABASE AND tablename = 'tester_campaign') t WHERE t.c <> 1"
+    },
+    {
+      "name": "tester_transaction is still empty",
+      "sql": "SELECT 1 AS x FROM (SELECT COUNT(*) AS c FROM tester_transaction) t WHERE t.c <> 0"
+    },
+    {
+      "name": "tester_campaign is still empty",
+      "sql": "SELECT 1 AS x FROM (SELECT COUNT(*) AS c FROM tester_campaign) t WHERE t.c <> 0"
+    }
+  ]
+}

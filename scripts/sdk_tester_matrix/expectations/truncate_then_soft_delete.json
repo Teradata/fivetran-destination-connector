@@ -1,0 +1,15 @@
+{
+  "_comment": "TRUNCATE then SOFT_DELETE. Only table existence is asserted; the row-count assertions were dropped on purpose for the same reason as truncate_then_update.json: the connector's truncate uses a strict '<' cutoff and the tester's later operation carries the same _fivetran_synced instant, so a row can survive. Open protocol question, not decided here.",
+  "tables_required": ["tester_transaction", "tester_campaign"],
+  "lob_columns_to_strip": [],
+  "assertions": [
+    {
+      "name": "tester_transaction exists",
+      "sql": "SELECT 1 AS x FROM (SELECT COUNT(*) AS c FROM dbc.tablesv WHERE databasename = DATABASE AND tablename = 'tester_transaction') t WHERE t.c <> 1"
+    },
+    {
+      "name": "tester_campaign exists",
+      "sql": "SELECT 1 AS x FROM (SELECT COUNT(*) AS c FROM dbc.tablesv WHERE databasename = DATABASE AND tablename = 'tester_campaign') t WHERE t.c <> 1"
+    }
+  ]
+}

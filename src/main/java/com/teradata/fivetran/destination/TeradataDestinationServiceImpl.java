@@ -413,7 +413,8 @@ public class TeradataDestinationServiceImpl extends DestinationConnectorGrpc.Des
                 .setDescription(
                         "Additional JDBC parameters to use with connection string to Teradata Vantage.<br />" +
                                 "Format: 'param1=value1,param2=value2, ...'.<br />" +
-                                "The supported parameters are available in the https://teradata-docs.s3.amazonaws.com/doc/connectivity/jdbc/reference/current/frameset.html"
+                                "The supported parameters are available in the https://teradata-docs.s3.amazonaws.com/doc/connectivity/jdbc/reference/current/frameset.html<br />" +
+                                "Parameters that are set by other fields on this form, or that read files or carry credentials (for example LOGMECH, USER, PASSWORD, TMODE, SSLMODE, ELICIT_FILE_PATH, CODE_APPEND_FILE, SSLCA, SSLTRUSTSTORE), are not accepted."
                 )
                 .setTextField(TextField.PlainText)
                 .setPlaceholder("your_driver_parameters")
@@ -522,7 +523,7 @@ public class TeradataDestinationServiceImpl extends DestinationConnectorGrpc.Des
             DescribeTableResponse response = DescribeTableResponse.newBuilder().setTable(t).build();
             responseObserver.onNext(response);
         } catch (Exception e) {
-            if (e.getCause() instanceof TableNotExistException) {
+            if (e instanceof TableNotExistException || e.getCause() instanceof TableNotExistException) {
                 Logger.logMessage(Logger.LogLevel.WARNING, String.format("Table %s doesn't exist", TeradataJDBCUtil.escapeTable(database, table)));
                 DescribeTableResponse response =
                         DescribeTableResponse.newBuilder().setNotFound(true).build();
@@ -724,11 +725,16 @@ public class TeradataDestinationServiceImpl extends DestinationConnectorGrpc.Des
                 responseObserver.onCompleted();
                 return;
             }
-            long nanoseconds = request.getUtcDeleteBefore().getSeconds();
-            String nanos = String.valueOf( nanoseconds * 1000000L);
-            nanos = nanos.substring(0, 6);
+            // The column is TIMESTAMP(6) and the delete uses a strict '<', so round the cutoff UP to the next
+            // microsecond (carrying into seconds). Rounding down would keep rows that precede the requested cutoff.
+            long cutoffSeconds = request.getUtcDeleteBefore().getSeconds();
+            long cutoffMicros = (request.getUtcDeleteBefore().getNanos() + 999L) / 1000L;
+            if (cutoffMicros == 1_000_000L) {
+                cutoffSeconds += 1;
+                cutoffMicros = 0;
+            }
             String queryNanosToTimestamp = String.format("SELECT TO_TIMESTAMP(CAST('%d' AS BIGINT)) + INTERVAL '0.%06d' SECOND",
-                    request.getUtcDeleteBefore().getSeconds(), Long.parseLong(nanos));
+                    cutoffSeconds, cutoffMicros);
             stmt.execute(queryNanosToTimestamp);
             String utcDeleteBefore = TeradataJDBCUtil.getSingleValue(stmt.getResultSet());
 
