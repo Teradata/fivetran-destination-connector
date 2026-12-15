@@ -63,6 +63,66 @@ public class TeradataJDBCUtil {
         }
     }
 
+    // Allow-list of the Teradata JDBC connection parameters users may set in "Driver Parameters".
+    // Excluded: parameters owned by the connection form (LOGMECH, USER, PASSWORD, TMODE, SSLMODE, SSLCRC,
+    // SSLBASE64, DATABASE), file-reading/writing ones (ELICIT_FILE_PATH, CODE_APPEND_FILE, SSL trust/CA/CRL
+    // stores, JWS keys, DEBUG/LOG), XML external-entity processing (XXE_PROCESSING), and credential, proxy
+    // and browser/OIDC/OAuth logon options.
+    private static final Set<String> ALLOWED_DRIVER_PARAMETERS = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList(
+                    "ACCOUNT", "CHARSET", "CLIENT_CHARSET", "CONNECT_FAILURE_TTL", "CONNECT_FUNCTION",
+                    "COP", "COPLAST", "DBS_PORT", "DEFAULT_MAX_MESSAGE_BODY", "ENCRYPTDATA",
+                    "ERROR_QUERY_COUNT", "ERROR_QUERY_INTERVAL", "FINALIZE_AUTO_CLOSE", "GOVERN",
+                    "LITERAL_UNDERSCORE", "LOB_SUPPORT", "LOB_TEMP_TABLE", "MAX_MESSAGE_BODY",
+                    "MAYBENULL", "PARTITION", "PREP_SUPPORT", "RECONNECT_COUNT", "RECONNECT_INTERVAL",
+                    "REDRIVE", "RUNSTARTUP", "SESSION", "SESSIONS", "SIP_SUPPORT",
+                    "SLOB_RECEIVE_THRESHOLD", "SLOB_TRANSMIT_THRESHOLD", "SSLCIPHER", "SSLNAMEDGROUPS",
+                    "SSLOCSP", "SSLPROTOCOL", "STRICT_ENCODE", "STRICT_NAMES", "TCP", "TCP_KEEPALIVE",
+                    "TNANO", "TRUSTED_SQL", "TSNANO", "TYPE", "USEXVIEWS",
+                    "COMPAT_GETSCHEMA", "COMPAT_GETTABLE", "COMPAT_ISAUTOINC", "COMPAT_ISCURRENCY",
+                    "COMPAT_ISDEFWRIT", "COMPAT_ISREADONLY", "COMPAT_ISSEARCH", "COMPAT_ISSIGNED",
+                    "COMPAT_ISWRITABLE")));
+
+    static void validateDriverParameterKey(String key) {
+        if (!ALLOWED_DRIVER_PARAMETERS.contains(key.toUpperCase(Locale.ROOT))) {
+            throw new IllegalArgumentException("Driver parameter is not allowed: " + key);
+        }
+    }
+
+    // One empty directory per JVM, created lazily and retried if creation fails, so connections
+    // don't accumulate temp directories and a transient failure stays a catchable exception.
+    private static String elicitDirectory;
+
+    static synchronized String getEmptyElicitDirectory() {
+        if (elicitDirectory == null) {
+            try {
+                java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("td-elicit-");
+                dir.toFile().deleteOnExit();
+                elicitDirectory = dir.toString();
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
+        return elicitDirectory;
+    }
+
+    /**
+     * JDBC properties for the FastLoad control and data sessions. Like createConnection, these always set
+     * ELICIT_FILE_PATH to the empty directory: when it is unset the driver serves classpath resources
+     * to a server's elicit-file request.
+     */
+    public static Properties fastLoadConnectionProperties(String user, String password) {
+        Properties props = new Properties();
+        // Same null handling as DriverManager.getConnection(url, user, password).
+        if (user != null) {
+            props.put("USER", user);
+        }
+        if (password != null) {
+            props.put("PASSWORD", password);
+        }
+        props.put("ELICIT_FILE_PATH", getEmptyElicitDirectory());
+        return props;
+    }
 
     /**
      * Creates a connection to the Teradata database using the provided configuration.
@@ -74,7 +134,47 @@ public class TeradataJDBCUtil {
      */
     static Connection createConnection(TeradataConfiguration conf) throws Exception {
         String safeHost = sanitizeHost(conf.host());
+        Properties connectionProps = buildConnectionProperties(conf);
+
+        String queryBandText = handleQueryBand(conf.queryBand());
+
+        String url = String.format("jdbc:teradata://%s", safeHost);
+        Class.forName("com.teradata.jdbc.TeraDriver");
+        Connection conn = DriverManager.getConnection(url, connectionProps);
+        Statement stmt = conn.createStatement();
+
+        try{
+            stmt.execute(String.format("SET QUERY_BAND = '%s' FOR SESSION;", queryBandText));
+        } catch (SQLException e) {
+            Logger.logMessage(Logger.LogLevel.SEVERE, "Failed to set query band, please check the format for setting query band: " + e.getMessage());
+        }
+
+        return conn;
+    }
+
+    /** Builds the exact JDBC properties passed to the driver; connector-owned settings always win. */
+    static Properties buildConnectionProperties(TeradataConfiguration conf) throws Exception {
         Properties connectionProps = new Properties();
+
+        // User-supplied driver parameters go first so the connector's own settings below always win.
+        String driverParameters = conf.driverParameters();
+        if (driverParameters != null) {
+            for (String parameter : driverParameters.split(",")) {
+                String[] keyValue = parameter.split("=");
+                if (keyValue.length != 2) {
+                    throw new Exception("Invalid value of 'driverParameters' configuration");
+                }
+                String key = keyValue[0].trim();
+                String value = keyValue[1].trim();
+                validateDriverParameterToken(key);
+                validateDriverParameterToken(value);
+                validateDriverParameterKey(key);
+                putIfNotEmpty(connectionProps, key.toUpperCase(Locale.ROOT), value);
+            }
+        }
+
+        // Backstop: even if the driver is asked to send a local file, point it at an empty directory.
+        connectionProps.put("ELICIT_FILE_PATH", getEmptyElicitDirectory());
 
         connectionProps.put("LOGMECH", conf.logmech());
         if (!conf.logmech().equals("BROWSER")) {
@@ -96,34 +196,7 @@ public class TeradataJDBCUtil {
                 throw new Exception("ssl.server.cert must be provided when ssl.mode is set to " + conf.sslMode());
             }
         }
-
-        String driverParameters = conf.driverParameters();
-        if (driverParameters != null) {
-            for (String parameter : driverParameters.split(",")) {
-                String[] keyValue = parameter.split("=");
-                if (keyValue.length != 2) {
-                    throw new Exception("Invalid value of 'driverParameters' configuration");
-                }
-                validateDriverParameterToken(keyValue[0]);
-                validateDriverParameterToken(keyValue[1]);
-                putIfNotEmpty(connectionProps, keyValue[0], keyValue[1]);
-            }
-        }
-
-        String queryBandText = handleQueryBand(conf.queryBand());
-
-        String url = String.format("jdbc:teradata://%s", safeHost);
-        Class.forName("com.teradata.jdbc.TeraDriver");
-        Connection conn = DriverManager.getConnection(url, connectionProps);
-        Statement stmt = conn.createStatement();
-
-        try{
-            stmt.execute(String.format("SET QUERY_BAND = '%s' FOR SESSION;", queryBandText));
-        } catch (SQLException e) {
-            Logger.logMessage(Logger.LogLevel.SEVERE, "Failed to set query band, please check the format for setting query band: " + e.getMessage());
-        }
-
-        return conn;
+        return connectionProps;
     }
 
     public static class QueryWithCleanup {

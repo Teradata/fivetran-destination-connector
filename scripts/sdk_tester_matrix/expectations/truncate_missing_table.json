@@ -1,0 +1,11 @@
+{
+  "_comment": "TRUNCATE of a table that does not exist must be a silent no-op: no error is returned and the table is not created.",
+  "tables_required": [],
+  "lob_columns_to_strip": [],
+  "assertions": [
+    {
+      "name": "tester_nonexistent_table was not created by the truncate",
+      "sql": "SELECT 1 AS x FROM dbc.tablesv WHERE databasename = DATABASE AND tablename = 'tester_nonexistent_table'"
+    }
+  ]
+}

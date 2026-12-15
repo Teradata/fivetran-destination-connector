@@ -1,7 +1,7 @@
 # SDK Tester Matrix
 
 Single-click runner for the Fivetran SDK destination-connector-tester against
-this connector. Replaces the manual 12-step ritual of running each
+this connector. Replaces the manual per-combo ritual of running each
 `(input × config)` combo by hand and spot-checking tables in BTEQ.
 
 ## Matrix
@@ -12,8 +12,23 @@ this connector. Replaces the manual 12-step ritual of running each
 | `schema_migrations_input_ddl.json`         | ✓          | ✓          | ✓                 |
 | `schema_migrations_input_dml.json`         | ✓          | ✓          | ✓                 |
 | `schema_migrations_input_sync_modes.json`  | ✓          | ✓          | ✓                 |
+| `binary_pk_varbyte.json`                   | ✓          | ✓          | ✓                 |
+| `update_missing_record.json`               | ✓          | ✓          | ✓                 |
+| `delete_missing_record.json`               | ✓          | ✓          | ✓                 |
+| `soft_delete_missing_record.json`          | ✓          | ✓          | ✓                 |
+| `truncate_missing_table.json`              | ✓          | ✓          | ✓                 |
+| `truncate_then_update.json`                | ✓          | ✓          | ✓                 |
+| `truncate_then_delete.json`                | ✓          | ✓          | ✓                 |
+| `truncate_then_soft_delete.json`           | ✓          | ✓          | ✓                 |
 
-12 combos by default. The connector JAR stays running across all of them —
+The `*_missing_record`, `truncate_missing_table` and `truncate_then_*` inputs come
+from upstream `operations_on_nonexistent_records/`: operations on missing
+records or tables must be ignored without error. For `truncate_then_update` and
+`truncate_then_soft_delete` the expectations only check that the table exists,
+because the tester stamps the seeded row at the truncate cutoff and the
+connector's strict `<` cutoff keeps it.
+
+36 combos by default. The connector JAR stays running across all of them —
 TMODE and `use.fastload` are read per-request from the gRPC `configurationMap`,
 so no JVM restart is needed.
 
@@ -37,7 +52,7 @@ so no JVM restart is needed.
                        also passed to the connector so tables land in the same DB)
    ```
 6. **Canonical input JSONs are vendored** in `scripts/sdk_tester_matrix/inputs/`
-   (4 files copied from
+   (copied from
    <https://github.com/fivetran/fivetran_partner_sdk/tree/main/tools/destination-connector-tester/input-files>).
    No download step needed. Adding a new test case = drop a new JSON in that
    folder + add an expectation file + add an entry to `matrix.inputs` in
@@ -52,7 +67,7 @@ so no JVM restart is needed.
 ## Usage
 
 ```bash
-# Run the full 12-combo matrix
+# Run the full 36-combo matrix
 python scripts/sdk_tester_matrix/run.py
 
 # Run a subset (combo IDs are <input_name>__<config_id>)
@@ -166,4 +181,4 @@ the orchestrator strip those columns from the input JSON before docker.
 
 ## Bumping the docker tester version
 
-Edit `config.json` → `docker.tag` (currently `2.26.0410.001`). No code change.
+Edit `config.json` → `docker.tag` (currently `2.26.0601.001`). No code change.
