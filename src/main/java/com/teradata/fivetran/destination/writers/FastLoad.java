@@ -61,7 +61,8 @@ public class FastLoad {
         this.instanceNumber = instanceNumber;
         try {
             Class.forName("com.teradata.jdbc.TeraDriver");
-            fastLoadConnection = DriverManager.getConnection(url, username, password);
+            fastLoadConnection = DriverManager.getConnection(url,
+                    TeradataJDBCUtil.fastLoadConnectionProperties(username, password));
             Logger.logMessage(Logger.LogLevel.INFO,"fastLoadConnection done, session no: "
                     + fastLoadConnection.nativeSQL("{fn teradata_session_number}"));
             preparedStatement = fastLoadConnection.prepareStatement(null);

@@ -52,7 +52,14 @@
         "name": "binary_pk",
         "file": "binary_pk_varbyte.json",
         "expectations": "binary_pk_varbyte.json"
-      }
+      },
+      {"name": "update_missing",          "file": "update_missing_record.json",       "expectations": "update_missing_record.json"},
+      {"name": "delete_missing",          "file": "delete_missing_record.json",       "expectations": "delete_missing_record.json"},
+      {"name": "soft_delete_missing",     "file": "soft_delete_missing_record.json",  "expectations": "soft_delete_missing_record.json"},
+      {"name": "truncate_missing_table",  "file": "truncate_missing_table.json",      "expectations": "truncate_missing_table.json"},
+      {"name": "truncate_then_update",    "file": "truncate_then_update.json",        "expectations": "truncate_then_update.json"},
+      {"name": "truncate_then_delete",    "file": "truncate_then_delete.json",        "expectations": "truncate_then_delete.json"},
+      {"name": "truncate_then_soft_delete", "file": "truncate_then_soft_delete.json", "expectations": "truncate_then_soft_delete.json"}
     ],
     "configs": [
       {"id": "ANSI",     "tmode": "ANSI", "fastload": false},
