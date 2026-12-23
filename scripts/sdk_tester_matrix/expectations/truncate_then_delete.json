@@ -1,6 +1,9 @@
 {
-  "_comment": "After a TRUNCATE removed all rows, a DELETE on the now-missing records must be a silent no-op: tables stay empty.",
-  "tables_required": ["tester_transaction", "tester_campaign"],
+  "_comment": "TRUNCATE then DELETE. tester_campaign is not history mode, so it must be empty. tester_transaction is history mode: DELETE closes the row (_fivetran_active = 0) instead of removing it, and whether the TRUNCATE removed it first varied between runs, so only assert that no active row remains.",
+  "tables_required": [
+    "tester_transaction",
+    "tester_campaign"
+  ],
   "lob_columns_to_strip": [],
   "assertions": [
     {
@@ -12,8 +15,8 @@
       "sql": "SELECT 1 AS x FROM (SELECT COUNT(*) AS c FROM dbc.tablesv WHERE databasename = DATABASE AND tablename = 'tester_campaign') t WHERE t.c <> 1"
     },
     {
-      "name": "tester_transaction is empty after truncate + delete",
-      "sql": "SELECT 1 AS x FROM (SELECT COUNT(*) AS c FROM tester_transaction) t WHERE t.c <> 0"
+      "name": "no active tester_transaction row survives truncate + delete",
+      "sql": "SELECT 1 AS x FROM tester_transaction WHERE _fivetran_active IS NULL OR _fivetran_active <> 0"
     },
     {
       "name": "tester_campaign is empty after truncate + delete",

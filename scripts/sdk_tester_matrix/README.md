@@ -26,7 +26,7 @@ from upstream `operations_on_nonexistent_records/`: operations on missing
 records or tables must be ignored without error. For `truncate_then_update` and
 `truncate_then_soft_delete` the expectations only check that the table exists,
 because the tester stamps the seeded row at the truncate cutoff and the
-connector's strict `<` cutoff keeps it.
+connector's strict `<` cutoff keeps it. For `truncate_then_delete` the history-mode `tester_transaction` only asserts that no active row remains: a DELETE closes history rows rather than removing them, and whether the TRUNCATE removed the row first varied between runs.
 
 36 combos by default. The connector JAR stays running across all of them —
 TMODE and `use.fastload` are read per-request from the gRPC `configurationMap`,
